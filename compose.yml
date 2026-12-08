@@ -1,0 +1,9 @@
+# homeflix – lokális futtatás: mindkét appot egyben indítja (docker compose up -d).
+# TrueNAS-on a két app külön települ, lásd README.
+name: homeflix
+
+include:
+  - path: jellyfin/compose.yml
+    env_file: .env
+  - path: arr/compose.yml
+    env_file: .env
