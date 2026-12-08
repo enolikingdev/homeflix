@@ -22,16 +22,18 @@ Datasets → `tank` → **Add Dataset**:
 - `tank/apps` (Preset: **Apps**) – az `apps` user (568) automatikusan jogot kap
 - `tank/apps/jellyfin` (Preset: **Apps**)
 - `tank/apps/jellyfin/config` (Preset: **Apps**)
-- az arr apphoz ugyanígy, mind Preset: **Apps**:
-  `tank/apps/radarr` + `tank/apps/radarr/config`, és ugyanez `sonarr`, `bazarr`,
-  `prowlarr`, `deluge` névvel
-- `tank/apps/homeflix` (Preset: **Generic**): ide kerül a repó klónja
-- `tank/media` (Preset: **Generic**, Advanced Options → Record Size: **1M**)
+- `tank/apps/arr` (Preset: **Apps**): az arr app közös config datasete; a
+  `radarr/`, `sonarr/`, `bazarr/`, `prowlarr/`, `deluge/` mappák első indításkor jönnek létre
+- `tank/apps/homeflix` (Preset: **Generic**): ide kerül a repó klónja. Utána Permissions →
+  Edit → Owner User: `truenas_admin` (Apply User), különben nem lehet bele klónozni.
+- `tank/media` (Preset: **Generic**, Advanced Options → Record Size: **1M**). Utána Permissions →
+  Edit → Owner User: `apps` (Apply User), **Apply permissions recursively**: az arr appnak
+  írnia kell bele. A Groupot hagyd, a jellyfin és az arr is az `apps` userrel fut.
 
-Miért külön dataset minden szolgáltatásnak? Snapshotot és visszaállítást
-datasetenként lehet csinálni. Ha egy Sonarr-frissítés elrontja a Sonarr adatbázisát,
-csak a `tank/apps/sonarr`-t kell visszaállítani, a Radarr érintetlen marad.
-A napi snapshot a `tank/apps`-on rekurzív, így mindet egyben menti.
+A Jellyfinnek saját datasete van, az arr szolgáltatásoknak egy közös. A napi snapshot a
+`tank/apps`-on rekurzív, így mindet menti. Egy elromlott szolgáltatás (pl. Sonarr) javítása:
+az app leállítása, majd a mappa visszamásolása a
+`/mnt/tank/apps/arr/.zfs/snapshot/<snapshot>/sonarr` alól.
 
 A „Set ACL for this dataset” kérdésnél a Cancel elég: az `apps` user a szülőtől
 örökli a jogot. (Az Owner Groupot ne állítsd `apps`-ra, azt a TrueNAS EPERM-mel elutasítja.)
