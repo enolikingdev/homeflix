@@ -1,7 +1,7 @@
 # homeflix
 Self hosted multimedia server
 
-Médiaszerver a **Fujitsu** gépen futó TrueNAS SCALE-re (25.10, `192.168.68.122`),
+Médiaszerver a **Fujitsu** gépen futó TrueNAS SCALE-re (25.10, `192.168.2.23`),
 két külön TrueNAS appként:
 
 | Mappa | TrueNAS app | Szolgáltatások |
@@ -73,7 +73,7 @@ sudo rsync -a --chmod=D755,F644 /mnt/tank/toshiba/4k/ /mnt/tank/media/4k/   # a 
 Ellenőrzés (üres kimenet = jó): `find /mnt/tank/media ! -perm -o+r`
 
 ### 5. Első indítás, varázsló
-http://192.168.68.122:8096 → nyelv: Magyar → admin felhasználó →
+http://192.168.2.23:8096 → nyelv: Magyar → admin felhasználó →
 **Preferred metadata language: Hungarian, Country: Hungary** → könyvtárak (lásd lent) →
 „Allow remote connections” maradhat bekapcsolva (LAN), UPnP ki.
 
