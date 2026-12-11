@@ -41,7 +41,7 @@ A „Set ACL for this dataset” kérdésnél a Cancel elég: az `apps` user a s
 A `tank/media` alá kerülnek a médiamappák: `Filmek`, `Sorozat`, `Mese`, `4k`,
 és a letöltések: `torrents/movies`, `torrents/tv`. Egy datasetben vannak, így a
 Radarr/Sonarr letöltés után hardlinkkel „másol”: nem foglal dupla helyet, és azonnali.
-A Jellyfinnek csak olvasási jog kell (`:ro`), az arr app írja (`/data`-ként csatolja).
+A Jellyfinnek csak olvasási jog kell (`:ro`), az arr app írja; mindkettő `/media` néven látja, így az útvonalak megegyeznek.
 
 ### 3. App telepítése
 A repó a szerveren is ott van klónozva, a TrueNAS app csak include-olja:
@@ -64,15 +64,23 @@ Az alapértékek a Fujitsuhoz vannak beállítva:
 | Config | `/mnt/tank/apps/jellyfin/config` | `/config` |
 | Média (csak olvasható) | `/mnt/tank/media` | `/media` |
 
-### 4. Média átmásolása a `tank/media` alá (jogokkal!)
+### 4. Média áthelyezése a `tank/media` alá (jogokkal!)
 A régi lemezről néhány mappa `770`-es joggal, `1000:1000` tulajdonossal jött át
-(pl. `Filmek/V.for.Vendetta…`, több `Mese/…`): ezeket az `apps` user (568), így a
-Jellyfin **nem látja**. Másoláskor ezért olvashatóvá kell tenni őket:
+(pl. `Filmek/V.for.Vendetta…`, több `Mese/…`): ezeket a Jellyfin (`apps` user, 568)
+**nem látja**. Ezért áthelyezéskor a tulajdonost és a jogokat is javítani kell.
+
+A `Filmek` és a `Sorozat` **átkerül** (a toshibán nem marad meg). A `Mese` egyelőre marad a toshibán.
+A `tank/toshiba` és a `tank/media` külön dataset, így a `mv` itt is másolás + törlés
+lenne (a ZFS block cloning datasetek között nem működik, kipróbálva: `Invalid cross-device link`,
+kb. 135 MB/s). Az rsync `--remove-source-files` ugyanezt csinálja, de megszakítás után
+folytatható, és közben a jogokat is beállítja:
 ```bash
-sudo rsync -a --info=progress2 --chmod=D755,F644 /mnt/tank/toshiba/Filmek /mnt/tank/toshiba/Mese /mnt/tank/toshiba/Sorozat /mnt/tank/media/
-sudo rsync -a --chmod=D755,F644 /mnt/tank/toshiba/4k/ /mnt/tank/media/4k/   # a már átmásolt 4k-t is javítja
+sudo rsync -a --info=progress2 --remove-source-files --chown=apps:apps --chmod=D755,F644 \
+  /mnt/tank/toshiba/Filmek /mnt/tank/toshiba/Sorozat /mnt/tank/media/
+sudo find /mnt/tank/toshiba/Filmek /mnt/tank/toshiba/Sorozat -depth -type d -empty -delete   # üres mappák
+sudo rsync -a --chown=apps:apps --chmod=D755,F644 /mnt/tank/toshiba/4k/ /mnt/tank/media/4k/   # a már átmásolt 4k-t is javítja
 ```
-Ellenőrzés (üres kimenet = jó): `find /mnt/tank/media ! -perm -o+r`
+Ellenőrzés (üres kimenet = jó): `find /mnt/tank/media ! -perm -o+r -o ! -user apps`
 
 ### 5. Első indítás, varázsló
 http://192.168.2.23:8096 → nyelv: Magyar → admin felhasználó →
@@ -170,11 +178,11 @@ Snapshots → Rollback (vagy egy fájl a `.zfs/snapshot/…` alól).
 | Prowlarr | 9696 | indexerek (Jackett helyett) |
 | Deluge | 8112 (web), 6881 tcp/udp, 58846 | torrent kliens |
 
-Minden szolgáltatás a `tank/media`-t látja `/data` néven. Beállítások az első indítás után:
-- **Deluge**: Preferences → Downloads → Download to: `/data/torrents`; Network → incoming port: `6881`
-  (a routeren ezt kell továbbítani). Label plugin be: `movies` → `/data/torrents/movies`, `tv` → `/data/torrents/tv`.
-- **Radarr / Sonarr**: Settings → Download Clients → Deluge (host: a TrueNAS IP-je, port 8112),
-  Category: `movies` / `tv`. Root folder: Radarr `/data/Filmek` (+ `/data/4k`), Sonarr `/data/Sorozat` (+ `/data/Mese`).
+Minden szolgáltatás a `tank/media`-t látja `/media` néven, ugyanúgy, mint a Jellyfin. Beállítások az első indítás után:
+- **Deluge**: Preferences → Downloads → Download to: `/media/torrents`; Network → incoming port: `6881`
+  (a routeren ezt kell továbbítani). Label plugin be: `movies` → `/media/torrents/movies`, `tv` → `/media/torrents/tv`.
+- **Radarr / Sonarr**: Settings → Download Clients → Deluge (host: `deluge`, port 8112),
+  Category: `movies` / `tv`. Root folder: Radarr `/media/Filmek` (+ `/media/4k`), Sonarr `/media/Sorozat` (+ `/media/Mese`).
 - **Prowlarr**: Settings → Apps → Radarr és Sonarr hozzáadása (API kulcs: azok Settings → General oldaláról),
   utána az indexereket csak itt kell felvenni.
 - **Bazarr**: Settings → Sonarr / Radarr kapcsolat, nyelv: Hungarian.
@@ -189,6 +197,4 @@ docker compose up -d  # mindkét app (a gyökér compose.yml include-olja őket)
 - A régi Jellyfin config átvitele a `media-server` alól a TrueNAS-ra
   (`/mnt/tank/apps/jellyfin/config`): felhasználók, megnézett részek.
   Nem kerül a gitbe.
-- A régi Radarr/Sonarr/Deluge config átvitele a NUC-ról: a régi `/media/...` útvonalakat
-  `/data/...`-ra kell átállítani (root folder, letöltési útvonal).
 - Gluetun VPN a Deluge elé (külön `arr/vpn.yml`, később).

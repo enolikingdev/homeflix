@@ -5,11 +5,11 @@
 #     - /mnt/tank/apps/homeflix/arr/compose.yml
 # Lokálisan a repó gyökerében lévő compose.yml include-olja, felülírás: lásd env.example.
 #
-# Minden szolgáltatás ugyanazt a mappát látja /data alatt (egy dataset: tank/media),
+# Minden szolgáltatás ugyanazt a mappát látja /media alatt (egy dataset: tank/media), mint a Jellyfin,
 # így a letöltés -> könyvtár áthelyezés hardlink, nem másolás:
-#   /data/torrents/movies, /data/torrents/tv   Deluge letöltései (Radarr/Sonarr kategóriák)
-#   /data/Filmek, /data/4k                     Radarr root folderek
-#   /data/Sorozat, /data/Mese                  Sonarr root folderek
+#   /media/torrents/movies, /media/torrents/tv   Deluge letöltései (Radarr/Sonarr kategóriák)
+#   /media/Filmek, /media/4k                     Radarr root folderek
+#   /media/Sorozat, /media/Mese                  Sonarr root folderek
 
 x-common-env: &common-env
   PUID: ${PUID:-568}          # 568 = TrueNAS "apps" user
@@ -24,7 +24,7 @@ services:
     environment: *common-env
     volumes:
       - ${CONFIG_ROOT:-/mnt/tank/apps}/arr/radarr:/config
-      - ${MEDIA_DIR:-/mnt/tank/media}:/data
+      - ${MEDIA_DIR:-/mnt/tank/media}:/media
     ports:
       - 7878:7878                 # web UI
     restart: unless-stopped
@@ -35,7 +35,7 @@ services:
     environment: *common-env
     volumes:
       - ${CONFIG_ROOT:-/mnt/tank/apps}/arr/sonarr:/config
-      - ${MEDIA_DIR:-/mnt/tank/media}:/data
+      - ${MEDIA_DIR:-/mnt/tank/media}:/media
     ports:
       - 8989:8989                 # web UI
     restart: unless-stopped
@@ -46,7 +46,7 @@ services:
     environment: *common-env
     volumes:
       - ${CONFIG_ROOT:-/mnt/tank/apps}/arr/bazarr:/config
-      - ${MEDIA_DIR:-/mnt/tank/media}:/data
+      - ${MEDIA_DIR:-/mnt/tank/media}:/media
     ports:
       - 6767:6767                 # web UI
     restart: unless-stopped
@@ -70,7 +70,7 @@ services:
       DELUGE_LOGLEVEL: error
     volumes:
       - ${CONFIG_ROOT:-/mnt/tank/apps}/arr/deluge:/config
-      - ${MEDIA_DIR:-/mnt/tank/media}:/data
+      - ${MEDIA_DIR:-/mnt/tank/media}:/media
     ports:
       - 8112:8112                 # web UI
       - 6881:6881                 # torrent forgalom (routeren ezt kell továbbítani;
