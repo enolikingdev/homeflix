@@ -1,0 +1,39 @@
+# Caddy reverse proxy HTTPS-sel – TrueNAS app "proxy".
+# Név -> NAS port: https://sonarr.<DOMAIN> -> 192.168.2.23:8989 stb. (lásd Caddyfile).
+# Tanúsítvány: Let's Encrypt wildcard (*.<DOMAIN>, DuckDNS), DNS-01 kihívással:
+# kívülről semmit nem kell megnyitni, a neveket otthon a router dnsmasq-ja oldja fel.
+#
+# TrueNAS: Apps -> Discover Apps -> ⋮ -> Install via YAML, Name: proxy, tartalom:
+#   include:
+#     - /mnt/tank/apps/homeflix/proxy/compose.yml
+# Előtte: a TrueNAS felület a 81/8443 portra (System -> General -> GUI), és a
+# /mnt/tank/apps/proxy/caddy.env létrehozása (minta: caddy.env.example), lásd README.
+#
+# A titok (DuckDNS token) és a domain a caddy.env-ben van, nem a repóban.
+
+services:
+  caddy:
+    # A hivatalos Caddy image-ben nincs DuckDNS plugin, ezért itt épül (xcaddy).
+    # pull_policy: build -> minden Update / Redeploy újraépíti a legfrissebb Caddy 2-vel (~1-2 perc).
+    image: homeflix-caddy:local
+    pull_policy: build
+    build:
+      dockerfile_inline: |
+        FROM caddy:2-builder AS builder
+        RUN xcaddy build --with github.com/caddy-dns/duckdns
+        FROM caddy:2
+        COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+    container_name: caddy
+    env_file:
+      - ${CONFIG_ROOT:-/mnt/tank/apps}/proxy/caddy.env   # DOMAIN, DUCKDNS_TOKEN (chmod 600)
+    environment:
+      - TZ=${TZ:-Europe/Budapest}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CONFIG_ROOT:-/mnt/tank/apps}/proxy/data:/data       # tanúsítványok, ACME fiók
+      - ${CONFIG_ROOT:-/mnt/tank/apps}/proxy/config:/config
+    ports:
+      - 80:80                    # http -> https átirányítás, rövid nevek (http://sonarr)
+      - 443:443                  # https
+      - 443:443/udp              # HTTP/3
+    restart: unless-stopped

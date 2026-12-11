@@ -8,6 +8,7 @@ két külön TrueNAS appként:
 |---|---|---|
 | [`jellyfin/`](jellyfin/compose.yml) | `jellyfin` | Jellyfin |
 | [`arr/`](arr/compose.yml) | `arr` | Radarr, Sonarr, Bazarr, Prowlarr, Deluge |
+| [`proxy/`](proxy/compose.yml) | `proxy` | Caddy: névvel, HTTPS-sel (`https://sonarr.<domain>`), lásd [proxy app](#proxy-app-nevek-és-https) |
 
 A gyökér [`compose.yml`](compose.yml) csak lokális futtatáshoz kell: mindkettőt include-olja.
 
@@ -186,6 +187,77 @@ Minden szolgáltatás a `tank/media`-t látja `/media` néven, ugyanúgy, mint a
 - **Prowlarr**: Settings → Apps → Radarr és Sonarr hozzáadása (API kulcs: azok Settings → General oldaláról),
   utána az indexereket csak itt kell felvenni.
 - **Bazarr**: Settings → Sonarr / Radarr kapcsolat, nyelv: Hungarian.
+
+## proxy app: nevek és HTTPS
+A szolgáltatások port nélkül, névvel és böngészőfigyelmeztetés nélkül érhetők el:
+
+| Cím | Hova mutat |
+|---|---|
+| `https://nas.<DOMAIN>` | TrueNAS felület (`192.168.2.23:81`) |
+| `https://jellyfin.<DOMAIN>` | `:8096` |
+| `https://sonarr.<DOMAIN>`, `radarr`, `bazarr`, `prowlarr`, `deluge` | `:8989`, `:7878`, `:6767`, `:9696`, `:8112` |
+
+A `<DOMAIN>` egy ingyenes DuckDNS aldomain (pl. `enoliking.duckdns.org`). A Caddy erre
+**Let's Encrypt wildcard tanúsítványt** (`*.<DOMAIN>`) kér **DNS-01** kihívással, ezért
+kívülről semmit nem kell megnyitni, és root certet sem kell telepíteni egy eszközre sem.
+A neveket otthon a router (OpenWrt dnsmasq) oldja fel a NAS IP-jére. A rövid nevek
+(`http://sonarr`) a teljes https-es névre irányítanak át, ha a router azokat is feloldja.
+A régi No-IP-s név (`enolikinghome.ddns.net`) ehhez nem jó: a No-IP-nél nem lehet TXT
+rekordot beállítani, így DNS-01 nincs, a HTTP-01-hez pedig a 80-as portot kívülről nyitni kellene.
+
+### 1. DuckDNS
+[duckdns.org](https://www.duckdns.org) → belépés → aldomain hozzáadása (pl. `enoliking`).
+A **current ip** mezőbe írd be: `192.168.2.23`, és kapcsold ki a DuckDNS automatikus
+IP-frissítését. A DuckDNS a `*.enoliking.duckdns.org` neveket is erre az IP-re oldja fel, így
+minden olyan eszközön működnek a nevek, amelynek a DNS-e nem szűri ki a privát IP-t tartalmazó
+válaszokat. Ehhez nem kell sem hosts fájl, sem router-beállítás. A **token** az oldal tetején
+látható.
+
+### 2. Névfeloldás (ha a nyilvános DuckDNS válasz nem jut el)
+Néhány router (pl. az OpenWrt **Rebind protection**) eldobja a nyilvános DNS-ből érkező
+privát IP-ket. Ilyenkor:
+- **OpenWrt** (a 192.168.2.x hálózat): Network → DHCP and DNS → General → Addresses:
+  `/enoliking.duckdns.org/192.168.2.23` (ez az összes `*.enoliking.duckdns.org` nevet lefedi;
+  a helyi bejegyzést a rebind protection nem szűri). A rövid nevekhez külön sorok kellenek:
+  `/sonarr/192.168.2.23` stb.
+- **Mac a Deco mögött** (192.168.68.x): a `/etc/hosts` nem ismer wildcardot, minden nevet fel kell sorolni:
+  ```
+  192.168.2.23 nas.enoliking.duckdns.org jellyfin.enoliking.duckdns.org sonarr.enoliking.duckdns.org radarr.enoliking.duckdns.org bazarr.enoliking.duckdns.org prowlarr.enoliking.duckdns.org deluge.enoliking.duckdns.org
+  ```
+
+Ellenőrzés: `dig +short sonarr.enoliking.duckdns.org` vagy `ping sonarr.enoliking.duckdns.org` → `192.168.2.23`.
+
+### 3. TrueNAS felület áthelyezése
+System → General → GUI → Settings: **Web Interface HTTP Port: 81**, **HTTPS Port: 8443**,
+**Web Interface HTTP → HTTPS Redirect: ki** → Save. Utána a felület a
+`http://192.168.2.23:81` címen érhető el, a 80/443 port a Caddyé. **A 443-at is át kell
+állítani**: ha a TrueNAS foglalja, a proxy app nem indul el (`address already in use`).
+
+### 4. Dataset és titok
+Datasets → `tank/apps` → Add Dataset: `tank/apps/proxy` (Preset: **Apps**). A TrueNAS shellben:
+```bash
+sudo install -m 600 /mnt/tank/apps/homeflix/proxy/caddy.env.example /mnt/tank/apps/proxy/caddy.env
+sudo nano /mnt/tank/apps/proxy/caddy.env    # DOMAIN=enoliking.duckdns.org, DUCKDNS_TOKEN=...
+```
+A token csak ebben a fájlban van, a repóba nem kerül. A `data/` és a `config/` mappa első indításkor jön létre.
+
+### 5. App telepítése
+Apps → Discover Apps → ⋮ → **Install via YAML**, Name: `proxy`, tartalom:
+```yaml
+include:
+  - /mnt/tank/apps/homeflix/proxy/compose.yml
+```
+A Caddy image a NAS-on épül (a hivatalos image-ben nincs DuckDNS plugin), ezért az első
+indítás és minden **Update / Redeploy** 1-2 percig tart. Közben a legfrissebb Caddy 2 épül be.
+Az első tanúsítvány kb. 1 perc múlva lesz kész. Napló: Apps → proxy → Logs. A sikeres kérés
+után ez jelenik meg: `certificate obtained successfully`.
+
+A [Caddyfile](proxy/Caddyfile) szerkesztése után: `git pull`, majd az app **Redeploy**. Új
+szolgáltatás felvételéhez a Caddyfile-ba kell egy új `@név host …` / `handle` blokk, a
+routerbe pedig nem kell semmi (a wildcard mindent lefed).
+
+A Radarr/Sonarr/Prowlarr egymás közti kapcsolatai (`192.168.2.23:port` vagy `deluge:8112`)
+maradnak a régiek, a proxy csak a böngészőnek kell.
 
 ## Lokális futtatás
 ```bash

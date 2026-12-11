@@ -1,0 +1,60 @@
+# homeflix reverse proxy. Változók a caddy.env-ből:
+#   DOMAIN          pl. enoliking.duckdns.org   (a nevek: sonarr.<DOMAIN>, ...)
+#   DUCKDNS_TOKEN   a duckdns.org oldalán látható token
+#   NAS             opcionális, alapértelmezés: 192.168.2.23
+# A TrueNAS appok külön Docker hálózaton vannak, ezért az upstream a NAS IP:port.
+# Szerkesztés után: az app Update / Redeploy, vagy
+#   sudo docker exec caddy caddy reload --config /etc/caddy/Caddyfile
+
+(upstream) {
+	reverse_proxy {$NAS:192.168.2.23}:{args[0]}
+}
+
+# Egy wildcard tanúsítvány minden névre. (DuckDNS-nél egyszerre csak egy TXT
+# rekord lehet, ezért csak *.<DOMAIN> kell, a csupasz <DOMAIN> nem.)
+*.{$DOMAIN} {
+	# A router dnsmasq-ja a <DOMAIN>-t helyben a NAS-ra oldja fel, ezért a DNS-01
+	# ellenőrzés nyilvános resolvert használ (különben nem látná a TXT rekordot).
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+		resolvers 1.1.1.1 9.9.9.9
+	}
+
+	@nas host nas.{$DOMAIN}
+	handle @nas {
+		import upstream 81 # TrueNAS felület (System -> General -> GUI: HTTP port 81)
+	}
+	@jellyfin host jellyfin.{$DOMAIN}
+	handle @jellyfin {
+		import upstream 8096
+	}
+	@sonarr host sonarr.{$DOMAIN}
+	handle @sonarr {
+		import upstream 8989
+	}
+	@radarr host radarr.{$DOMAIN}
+	handle @radarr {
+		import upstream 7878
+	}
+	@bazarr host bazarr.{$DOMAIN}
+	handle @bazarr {
+		import upstream 6767
+	}
+	@prowlarr host prowlarr.{$DOMAIN}
+	handle @prowlarr {
+		import upstream 9696
+	}
+	@deluge host deluge.{$DOMAIN}
+	handle @deluge {
+		import upstream 8112
+	}
+	handle {
+		respond "Ismeretlen név: {host}" 404
+	}
+}
+
+# Rövid nevek (http://sonarr, ha a router ezeket is a NAS-ra oldja fel):
+# átirányítás a https-es teljes névre.
+http://nas, http://jellyfin, http://sonarr, http://radarr, http://bazarr, http://prowlarr, http://deluge {
+	redir https://{host}.{$DOMAIN}{uri}
+}
