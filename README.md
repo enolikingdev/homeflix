@@ -40,7 +40,7 @@ A „Set ACL for this dataset” kérdésnél a Cancel elég: az `apps` user a s
 örökli a jogot. (Az Owner Groupot ne állítsd `apps`-ra, azt a TrueNAS EPERM-mel elutasítja.)
 
 A `tank/media` alá kerülnek a médiamappák: `Filmek`, `Sorozat`, `Mese`, `4k`,
-és a letöltések: `torrents/movies`, `torrents/tv`. Egy datasetben vannak, így a
+és a letöltések: `torrents/Filmek`, `torrents/Sorozat` (félkész: `torrents/incomplete`). Egy datasetben vannak, így a
 Radarr/Sonarr letöltés után hardlinkkel „másol”: nem foglal dupla helyet, és azonnali.
 A Jellyfinnek csak olvasási jog kell (`:ro`), az arr app írja; mindkettő `/media` néven látja, így az útvonalak megegyeznek.
 
@@ -180,13 +180,16 @@ Snapshots → Rollback (vagy egy fájl a `.zfs/snapshot/…` alól).
 | Deluge | 8112 (web), 6881 tcp/udp, 58846 | torrent kliens |
 
 Minden szolgáltatás a `tank/media`-t látja `/media` néven, ugyanúgy, mint a Jellyfin. Beállítások az első indítás után:
-- **Deluge**: Preferences → Downloads → Download to: `/media/torrents`; Network → incoming port: `6881`
-  (a routeren ezt kell továbbítani). Label plugin be: `movies` → `/media/torrents/movies`, `tv` → `/media/torrents/tv`.
+- **Deluge**: Preferences → Downloads → Download to: `/media/torrents/incomplete`, Move completed to:
+  `/media/torrents`; Network → incoming port: `6881` (a routeren ezt kell továbbítani).
+  Label plugin be: `filmek` → Move completed to `/media/torrents/Filmek`, `sorozat` → `/media/torrents/Sorozat`.
 - **Radarr / Sonarr**: Settings → Download Clients → Deluge (host: `deluge`, port 8112),
-  Category: `movies` / `tv`. Root folder: Radarr `/media/Filmek` (+ `/media/4k`), Sonarr `/media/Sorozat` (+ `/media/Mese`).
-- **Prowlarr**: Settings → Apps → Radarr és Sonarr hozzáadása (API kulcs: azok Settings → General oldaláról),
-  utána az indexereket csak itt kell felvenni.
-- **Bazarr**: Settings → Sonarr / Radarr kapcsolat, nyelv: Hungarian.
+  Category: `filmek` / `sorozat` (a Deluge labelekkel egyezzen). Root folder: Radarr `/media/Filmek` (+ `/media/4k`), Sonarr `/media/Sorozat` (+ `/media/Mese`).
+- **Prowlarr**: Settings → Apps → Radarr és Sonarr hozzáadása (Prowlarr Server: `http://prowlarr:9696`,
+  Radarr/Sonarr Server: `http://radarr:7878` / `http://sonarr:8989`, API kulcs: azok Settings → General
+  oldaláról), utána az indexereket csak itt kell felvenni (Full Sync: magától átkerülnek).
+- **Bazarr**: Settings → Sonarr / Radarr kapcsolat (host: `sonarr` / `radarr`), Languages: Hungarian profil,
+  és a „Default Language Profiles For Newly Added Shows/Movies” legyen bekapcsolva erre a profilra.
 
 ## proxy app: nevek és HTTPS
 A szolgáltatások port nélkül, névvel és böngészőfigyelmeztetés nélkül érhetők el:
@@ -256,8 +259,8 @@ A [Caddyfile](proxy/Caddyfile) szerkesztése után: `git pull`, majd az app **Re
 szolgáltatás felvételéhez a Caddyfile-ba kell egy új `@név host …` / `handle` blokk, a
 routerbe pedig nem kell semmi (a wildcard mindent lefed).
 
-A Radarr/Sonarr/Prowlarr egymás közti kapcsolatai (`192.168.2.23:port` vagy `deluge:8112`)
-maradnak a régiek, a proxy csak a böngészőnek kell.
+Az arr szolgáltatások egymás közti kapcsolatai (`deluge:8112`, `radarr:7878` stb., a közös
+`ix-arr_default` hálózaton) maradnak a régiek, a proxy csak a böngészőnek kell.
 
 ## Lokális futtatás
 ```bash
